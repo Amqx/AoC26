@@ -1,0 +1,7 @@
+/target
+/inputs/
+!/inputs/.gitkeep
+.session
+new-day.sh
+template.rs
+.idea
