@@ -1,31 +1,30 @@
-use std::collections::HashMap;
-
 aoc26::main!(1);
 
-fn by_frequency(input: &str) -> Vec<(u64, usize)> {
-    let mut counts: HashMap<u64, usize> = HashMap::new();
+fn by_frequency(input: &str) -> [u64; 1000] {
+    let mut counts: [u64; 1000] = [0; 1000];
     for line in input.lines() {
-        *counts.entry(line.parse().unwrap()).or_default() += 1;
+        counts[line.parse::<usize>().unwrap()] += 1;
     }
-    let mut pairs: Vec<_> = counts.into_iter().collect();
-    pairs.sort_unstable_by_key(|&(_, count)| count);
-    pairs
+    counts
 }
 
 fn part1(input: &str) -> u64 {
-    by_frequency(input)
-        .iter()
-        .rev()
-        .take(3)
-        .map(|&(n, _)| n)
+    let freq = by_frequency(input);
+    let mut idx: Vec<usize> = (0..1000).collect();
+    idx.select_nth_unstable_by(2, |&a, &b| freq[b].cmp(&freq[a]));
+
+    [idx[0] as u64, idx[1] as u64, idx[2] as u64]
+        .into_iter()
         .product()
 }
 
 fn part2(input: &str) -> u64 {
-    by_frequency(input)
-        .iter()
-        .take(3)
-        .map(|&(n, _)| n)
+    let freq = by_frequency(input);
+    let mut idx: Vec<usize> = (0..1000).filter(|&i| freq[i] > 0).collect();
+    idx.select_nth_unstable_by_key(2, |&i| freq[i]);
+
+    [idx[0] as u64, idx[1] as u64, idx[2] as u64]
+        .into_iter()
         .product()
 }
 
