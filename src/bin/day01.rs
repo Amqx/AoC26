@@ -2,20 +2,10 @@ aoc26::main!(1);
 
 fn by_frequency(input: &str) -> [u32; 1000] {
     let mut counts = [0u32; 1000];
-    let mut n = 0usize;
-    let mut in_num = false;
-    for &b in input.as_bytes() {
-        if b.is_ascii_digit() {
-            n = n * 10 + (b - b'0') as usize;
-            in_num = true;
-        } else if in_num {
-            counts[n] += 1;
-            n = 0;
-            in_num = false;
-        }
-    }
-    if in_num {
-        counts[n] += 1;
+    for l in input.as_bytes().chunks_exact(4) {
+        let x = u32::from_le_bytes(l.try_into().unwrap());
+        let n = (x & 0xf) * 100 + ((x >> 8) & 0xf) * 10 + ((x >> 16) & 0xf);
+        counts[n as usize] += 1;
     }
     counts
 }
@@ -67,27 +57,27 @@ mod tests {
     use super::*;
 
     const EXAMPLE: &str = "\
-57
-57
-55
-57
-76
-78
-57
-45
-43
-78
-43
-76
-43
-78
-57
-45
-57
-76
-43
-43
-76
+057
+057
+055
+057
+076
+078
+057
+045
+043
+078
+043
+076
+043
+078
+057
+045
+057
+076
+043
+043
+076
 ";
 
     #[test]
