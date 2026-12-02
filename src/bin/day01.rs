@@ -16,7 +16,7 @@ fn part1(input: &str) -> u64 {
     // (num, freq)
     let mut top = [(1001usize, 0u32); 3];
 
-    for (n, &freq) in frequencies.iter().enumerate() {
+    for (n, &freq) in frequencies.iter().enumerate().skip(100) {
         if freq > top[2].1 {
             top[2] = (n, freq);
             if top[2].1 > top[1].1 {
@@ -37,7 +37,7 @@ fn part2(input: &str) -> u64 {
     // (num, freq)
     let mut top = [(1001usize, 3000u32); 3];
 
-    for (n, &freq) in frequencies.iter().enumerate() {
+    for (n, &freq) in frequencies.iter().enumerate().skip(100) {
         if freq != 0 && freq < top[2].1 {
             top[2] = (n, freq);
             if top[2].1 < top[1].1 {
