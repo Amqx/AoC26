@@ -32,20 +32,20 @@ fn part2(input: &str) -> u64 {
     let bytes = input.trim_ascii_end().as_bytes();
     let len = bytes.len() as u64;
 
-    let mut min = 6u8;
+    let mut last = 6u8;
     for &b in bytes {
         if b == b'o' {
             return 6 * bytes.len() as u64 - 5;
         }
         let v = to_val(b);
-        if v != 0 && v < min {
-            min = v;
+        if v != 0 && v < last {
+            last = v;
         }
     }
-    if min == 6 {
+    if last == 6 {
         6 * len
     } else {
-        6 * (len - 1) + min as u64
+        6 * (len - 1) + last as u64
     }
 }
 
