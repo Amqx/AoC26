@@ -2,8 +2,8 @@ aoc26::main!(1);
 
 fn by_frequency(input: &str) -> [u32; 1000] {
     let mut counts = [0u32; 1000];
-    for l in input.as_bytes().chunks_exact(4) {
-        let x = u32::from_le_bytes(l.try_into().unwrap());
+    for l in input.as_bytes().as_chunks::<4>().0 {
+        let x = u32::from_le_bytes(*l);
         let n = (x & 0xf) * 100 + ((x >> 8) & 0xf) * 10 + ((x >> 16) & 0xf);
         counts[n as usize] += 1;
     }
@@ -16,7 +16,7 @@ fn part1(input: &str) -> u64 {
     // (num, freq)
     let mut top = [(1001usize, 0u32); 3];
 
-    for (n, &freq) in frequencies.iter().enumerate().skip(100) {
+    for (n, &freq) in frequencies.iter().enumerate() {
         if freq > top[2].1 {
             top[2] = (n, freq);
             if top[2].1 > top[1].1 {
@@ -37,7 +37,7 @@ fn part2(input: &str) -> u64 {
     // (num, freq)
     let mut top = [(1001usize, 3000u32); 3];
 
-    for (n, &freq) in frequencies.iter().enumerate().skip(100) {
+    for (n, &freq) in frequencies.iter().enumerate() {
         if freq != 0 && freq < top[2].1 {
             top[2] = (n, freq);
             if top[2].1 < top[1].1 {
