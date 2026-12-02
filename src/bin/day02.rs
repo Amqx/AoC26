@@ -15,26 +15,17 @@ fn to_val(c: u8) -> u8 {
     LUT[c as usize]
 }
 
-#[inline]
-fn dist(start: i32, end: i32) -> u64 {
-    if start == end {
-        return 6;
-    }
-    if start > end {
-        (6 - (start - end)) as u64
-    } else {
-        (end - start) as u64
-    }
-}
-
 fn part1(input: &str) -> u64 {
-    let mut distance: u64 = 0;
-    let mut curr = to_val(b'r');
-    for c in input.trim().bytes().map(|b| to_val(b)) {
-        distance += dist(curr as i32, c as i32);
-        curr = c;
+    let bytes = input.trim_ascii_end().as_bytes();
+
+    // we have to do the first transition (r -> ?)
+    let mut cnt = (bytes[0] == b'r') as u64;
+
+    for w in bytes.windows(2) {
+        cnt += (to_val(w[0]) >= to_val(w[1])) as u64
     }
-    distance
+
+    cnt * 6 + to_val(*bytes.last().unwrap()) as u64
 }
 
 fn part2(input: &str) -> u64 {
