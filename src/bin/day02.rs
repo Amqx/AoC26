@@ -1,9 +1,9 @@
 aoc26::main!(2);
 
 #[inline]
-fn to_val(c: u8) -> i32 {
-    const LUT: [i32; 256] = {
-        let mut t = [0i32; 256];
+fn to_val(c: u8) -> u8 {
+    const LUT: [u8; 256] = {
+        let mut t = [0u8; 256];
         t[b'r' as usize] = 0;
         t[b'o' as usize] = 1;
         t[b'y' as usize] = 2;
@@ -31,35 +31,31 @@ fn part1(input: &str) -> u64 {
     let mut distance: u64 = 0;
     let mut curr = to_val(b'r');
     for c in input.trim().bytes().map(|b| to_val(b)) {
-        distance += dist(curr, c);
+        distance += dist(curr as i32, c as i32);
         curr = c;
     }
     distance
 }
 
 fn part2(input: &str) -> u64 {
-    // we want a count of all the waypoints we have in our input first
-    let mut waypoints: [u64; 6] = [0; 6];
-    input
-        .trim()
-        .bytes()
-        .for_each(|b| waypoints[to_val(b) as usize] += 1);
+    let bytes = input.trim_ascii_end().as_bytes();
+    let len = bytes.len() as u64;
 
-    // we start on r, so use up all our r's first
-    let mut curr: i32 = to_val(b'r');
-    let mut distance: u64 = 0;
-    distance += 6 * waypoints[0];
-
-    // the next best color is the one before the current
-    for i in (1i32..6).rev() {
-        if waypoints[i as usize] == 0 {
-            continue;
+    let mut min = 6u8;
+    for &b in bytes {
+        if b == b'o' {
+            return 6 * bytes.len() as u64 - 5;
         }
-        distance += 6 * (waypoints[i as usize] - 1) + dist(curr, i);
-        curr = i;
+        let v = to_val(b);
+        if v != 0 && v < min {
+            min = v;
+        }
     }
-
-    distance
+    if min == 6 {
+        6 * len
+    } else {
+        6 * (len - 1) + min as u64
+    }
 }
 
 #[cfg(test)]
