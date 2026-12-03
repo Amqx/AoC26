@@ -74,23 +74,45 @@ fn part1(input: &str) -> u64 {
     let (rows, cols) = get_r_c(input);
 
     let mut result = 0;
-
-    for n in 1..=rows.min(cols) - 1 {
+    for n in 1..rows.min(cols) {
         for r in 0..rows - n {
             let matching_row_trees = grid[r] & grid[r + n];
-            let col_positions = matching_row_trees >> n;
-
-            let squares = matching_row_trees & col_positions;
-            result += squares.count()
+            result += (matching_row_trees & (matching_row_trees >> n)).count();
         }
     }
 
     result
 }
 
+// build a struct-of-array shift table for all the rows
+fn shift_table<const W: usize>(grid: &[Row<W>], max_shift: usize) -> [Vec<u64>; W] {
+    let len = (max_shift + 1) * grid.len();
+    let mut table: [Vec<u64>; W] = std::array::from_fn(|_| Vec::with_capacity(len));
+    for k in 0..=max_shift {
+        for &row in grid {
+            let shifted = row >> k;
+            for (dst, word) in table.iter_mut().zip(shifted.0) {
+                dst.push(word);
+            }
+        }
+    }
+    table
+}
+
+#[inline(always)]
+fn count_and4(a: &[u64], b: &[u64], c: &[u64], d: &[u64]) -> u64 {
+    a.iter()
+        .zip(b)
+        .zip(c)
+        .zip(d)
+        .map(|(((a, b), c), d)| (a & b & c & d).count_ones() as u64)
+        .sum()
+}
+
 fn part2(input: &str) -> u64 {
     let grid: Vec<Row<WIDTH>> = parse_grid_new(input);
-    let (rows, _) = get_r_c(input);
+    let (rows, cols) = get_r_c(input);
+    let shifted = shift_table(&grid, rows - 1);
 
     // the corners will be at
     // corner            row     col
@@ -101,14 +123,18 @@ fn part2(input: &str) -> u64 {
 
     let mut result = 0;
     for n in 1..rows {
-        for rot in 0..n {
-            for r in 0..rows - n {
-                let top = grid[r] >> rot;
-                let right = grid[r + rot] >> n;
-                let left = grid[r + n - rot];
-                let bottom = grid[r + n] >> (n - rot);
+        let span = rows - n;
 
-                result += (top & right & left & bottom).count()
+        // since right is shifted over by n, we can skip words w such that 64 * w + n >= cols, since they'll be all 0s
+        let live_words = cols.saturating_sub(n).div_ceil(64);
+
+        for rot in 0..n {
+            for words in &shifted[..live_words] {
+                let top = &words[rot * rows..][..span];
+                let right = &words[n * rows + rot..];
+                let left = &words[n - rot..];
+                let bottom = &words[(n - rot) * rows + n..];
+                result += count_and4(top, right, left, bottom);
             }
         }
     }
