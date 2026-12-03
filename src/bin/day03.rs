@@ -30,13 +30,13 @@ impl<const W: usize> Shr<usize> for Row<W> {
         let (words, bits) = (k / 64, k % 64);
         let mut out = [0; W];
 
-        for i in 0..W.saturating_sub(words) {
+        for (i, dst) in out.iter_mut().enumerate().take(W.saturating_sub(words)) {
             let src = i + words;
-            out[i] = self.0[src] >> bits;
+            *dst = self.0[src] >> bits;
 
             // carry in the low bits of the next word if we have to
             if bits > 0 && src + 1 < W {
-                out[i] |= self.0[src + 1] << (64 - bits);
+                *dst |= self.0[src + 1] << (64 - bits);
             }
         }
 
