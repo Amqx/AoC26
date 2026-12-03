@@ -1,47 +1,87 @@
-use crate::Cell::*;
-
 aoc26::main!(3);
 
-#[derive(Debug, PartialEq, Eq, Hash)]
-enum Cell {
-    Tree,
-    Field,
+use std::ops::{BitAnd, Shr};
+
+// real input size is 141, so can just use 3 64 bit ints to contain it all
+const WIDTH: usize = 3;
+
+// least sig bits are in Row[0]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Row<const W: usize>(pub [u64; W]);
+
+impl<const W: usize> Row<W> {
+    fn count(&self) -> u64 {
+        self.0.iter().map(|w| w.count_ones() as u64).sum()
+    }
 }
 
-fn parse_grid(input: &str) -> Vec<Vec<Cell>> {
-    let mut grid: Vec<Vec<Cell>> = Vec::new();
+impl<const W: usize> BitAnd for Row<W> {
+    type Output = Self;
 
-    for row in input.trim_ascii().lines() {
-        let mut curr: Vec<Cell> = Vec::new();
-        for c in row.bytes() {
-            if c == b'#' {
-                curr.push(Tree)
-            } else {
-                curr.push(Field)
+    fn bitand(self, rhs: Self) -> Self {
+        Row(std::array::from_fn(|i| self.0[i] & rhs.0[i]))
+    }
+}
+
+impl<const W: usize> Shr<usize> for Row<W> {
+    type Output = Self;
+
+    fn shr(self, k: usize) -> Self {
+        let (words, bits) = (k / 64, k % 64);
+        let mut out = [0; W];
+
+        for i in 0..W.saturating_sub(words) {
+            let src = i + words;
+            out[i] = self.0[src] >> bits;
+
+            // carry in the low bits of the next word if we have to
+            if bits > 0 && src + 1 < W {
+                out[i] |= self.0[src + 1] << (64 - bits);
             }
         }
-        grid.push(curr)
-    }
 
-    grid
+        Row(out)
+    }
+}
+
+fn parse_grid_new<const W: usize>(input: &str) -> Vec<Row<W>> {
+    input
+        .trim_ascii()
+        .lines()
+        .map(|line| {
+            let mut row = [0u64; W];
+            for (col, byte) in line.bytes().enumerate() {
+                // set the bit col / 64 using bitwise OR
+                if byte == b'#' {
+                    row[col / 64] |= 1 << (col % 64);
+                }
+            }
+            Row(row)
+        })
+        .collect()
+}
+fn get_r_c(input: &str) -> (usize, usize) {
+    let temp = input.trim_ascii();
+
+    let r = temp.lines().count();
+    let c = temp.lines().next().map(|l| l.len()).unwrap();
+
+    (r, c)
 }
 
 fn part1(input: &str) -> u64 {
-    let grid = parse_grid(input);
+    let grid: Vec<Row<WIDTH>> = parse_grid_new(input);
+    let (rows, cols) = get_r_c(input);
 
-    let rows = grid.len();
-    let cols = grid[0].len();
+    let mut result = 0;
 
-    let mut result: u64 = 0;
+    for n in 1..=rows.min(cols) - 1 {
+        for r in 0..rows - n {
+            let matching_row_trees = grid[r] & grid[r + n];
+            let col_positions = matching_row_trees >> n;
 
-    for n in 2..=rows.min(cols) {
-        for r in 0..(rows - (n - 1)) {
-            for c in 0..(cols - (n - 1)) {
-                result += (grid[r][c] == Tree
-                    && grid[r][c + (n - 1)] == Tree
-                    && grid[r + (n - 1)][c] == Tree
-                    && grid[r + (n - 1)][c + (n - 1)] == Tree) as u64
-            }
+            let squares = matching_row_trees & col_positions;
+            result += squares.count()
         }
     }
 
@@ -49,33 +89,30 @@ fn part1(input: &str) -> u64 {
 }
 
 fn part2(input: &str) -> u64 {
-    let grid = parse_grid(input);
+    let grid: Vec<Row<WIDTH>> = parse_grid_new(input);
+    let (rows, _) = get_r_c(input);
 
-    let rows = grid.len();
-    let cols = grid[0].len();
+    // the corners will be at
+    // corner            row     col
+    // top                 r     rot
+    // right         r + rot       n
+    // left      r + n - rot       0
+    // bottom          r + n   n-rot
 
-    let mut result: u64 = 0;
+    let mut result = 0;
+    for n in 1..rows {
+        for rot in 0..n {
+            for r in 0..rows - n {
+                let top = grid[r] >> rot;
+                let right = grid[r + rot] >> n;
+                let left = grid[r + n - rot];
+                let bottom = grid[r + n] >> (n - rot);
 
-    let k = rows.min(cols);
-    for n in 2..=k {
-        for rot in 0..n - 1 {
-            for r in 0..(rows - (n - 1)) {
-                for c in 0..(cols - (n - 1)) {
-                    let corners: [(usize, usize); 4] = [
-                        (r, c + rot),                     // top left
-                        (r + rot, c + (n - 1)),           // top right
-                        (r + (n - 1) - rot, c),           // bot left
-                        (r + (n - 1), c + (n - 1) - rot), // bot right
-                    ];
-                    let mut add = true;
-                    for corner in corners {
-                        add &= grid[corner.0][corner.1] == Tree;
-                    }
-                    result += add as u64;
-                }
+                result += (top & right & left & bottom).count()
             }
         }
     }
+
     result
 }
 
