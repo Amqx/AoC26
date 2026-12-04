@@ -1,20 +1,21 @@
 aoc26::main!(4);
 
-fn test_validity(size: usize, bytes: &[u8]) -> bool {
-    let mut slots: Vec<Option<&u8>> = vec![None; size];
+#[inline]
+fn conflict(a: u8, b: u8) -> bool {
+    a != b'?' && b != b'?' && a != b
+}
 
-    for (pos, ch) in bytes.iter().enumerate() {
-        // ? places no restrictions on this slot so move on
-        if ch == &b'?' {
-            continue;
-        }
+fn test_validity(size: usize, bytes: &[u8], slots: &mut Vec<u8>) -> bool {
+    slots.clear();
+    slots.resize(size, b'?');
 
-        match slots[pos % size] {
-            None => slots[pos % size] = Some(ch),
-            Some(exist) => {
-                if exist != ch {
-                    return false;
-                }
+    for chunk in bytes.chunks(size) {
+        for (slot, &ch) in slots.iter_mut().zip(chunk) {
+            if conflict(*slot, ch) {
+                return false;
+            }
+            if *slot == b'?' {
+                *slot = ch;
             }
         }
     }
@@ -24,10 +25,11 @@ fn test_validity(size: usize, bytes: &[u8]) -> bool {
 
 fn part1(input: &str) -> u64 {
     let mut result: u64 = 0;
+    let mut slots = Vec::new();
 
     for line in input.trim_ascii().lines() {
         for i in 1..=line.len() {
-            if test_validity(i, line.as_bytes()) {
+            if test_validity(i, line.as_bytes(), &mut slots) {
                 result += i as u64;
                 break;
             }
@@ -38,10 +40,18 @@ fn part1(input: &str) -> u64 {
 }
 
 fn part2(input: &str) -> u64 {
-    let barcode: String = input.trim_ascii().split('\n').collect();
+    let barcode: Vec<u8> = input.trim_ascii().bytes().filter(|&b| b != b'\n').collect();
+    let mut slots = Vec::with_capacity(barcode.len());
 
     for i in 1..=barcode.len() {
-        if test_validity(i, barcode.as_bytes()) {
+        if barcode
+            .iter()
+            .zip(&barcode[i..])
+            .any(|(&a, &b)| conflict(a, b))
+        {
+            continue;
+        }
+        if test_validity(i, &barcode, &mut slots) {
             return i as u64;
         }
     }
