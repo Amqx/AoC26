@@ -1,12 +1,10 @@
-use std::collections::HashSet;
-
 aoc26::main!(5);
 
 enum Op {
     Append { value: u64, shift: u64 },
     Mul(u64),
     Div(u64),
-    Replace(String, String),
+    Replace { from: u8, to: u8 },
     Oct,
     Backspace,
 }
@@ -18,7 +16,11 @@ impl Op {
         } else if s == "bksp" {
             Op::Backspace
         } else if let Some((from, to)) = s.split_once("->") {
-            Op::Replace(from.to_string(), to.to_string())
+            let digit = |s: &str| s.as_bytes()[0] - b'0';
+            Op::Replace {
+                from: digit(from),
+                to: digit(to),
+            }
         } else if let Some(a) = s.strip_prefix('*') {
             Op::Mul(a.parse().unwrap())
         } else if let Some(a) = s.strip_prefix('/') {
@@ -36,65 +38,87 @@ impl Op {
             Op::Append { value, shift } => n * shift + value,
             Op::Mul(a) => n * a,
             Op::Div(a) => n / a,
-            Op::Replace(from, to) => n.to_string().replace(from, to).parse().unwrap_or(0),
-            Op::Oct => format!("{n:o}").parse().unwrap(),
+            Op::Replace { from, to } => replace_digits(n, *from, *to),
+            Op::Oct => octal(n),
             Op::Backspace => n / 10,
         }
     }
 }
 
+fn replace_digits(mut n: u64, from: u8, to: u8) -> u64 {
+    let mut out = 0;
+    let mut place = 1;
+    loop {
+        let d = (n % 10) as u8;
+        let d = if d == from { to } else { d };
+        out += u64::from(d) * place;
+        n /= 10;
+        if n == 0 {
+            return out;
+        }
+        place *= 10;
+    }
+}
+
+fn octal(n: u64) -> u64 {
+    if n < 8 { n } else { octal(n / 8) * 10 + n % 8 }
+}
+
 fn parse_operations(input: &str) -> Vec<Op> {
     input
-        .split(']')
-        .map(|tok| {
-            tok.chars()
-                .filter(|&c| c != '[' && !c.is_whitespace())
-                .collect::<String>()
-        })
-        .filter(|tok| !tok.is_empty())
-        .map(|tok| Op::parse(&tok))
+        .split_whitespace()
+        .map(|tok| Op::parse(tok.trim_start_matches('[').trim_end_matches(']')))
         .collect()
 }
 
 fn part1(input: &str) -> u64 {
+    const STEPS: usize = 3;
     let ops = parse_operations(input);
 
-    let mut seen = HashSet::from([0u64]);
-    let mut frontier = vec![0u64];
+    let mut seen = vec![false; 1001];
+    seen[0] = true;
 
-    for _ in 0..3 {
-        let mut next = Vec::new();
+    let mut sum = 0;
+    let mut frontier = vec![0u64];
+    let mut next = Vec::new();
+
+    for _ in 0..STEPS {
         for &value in &frontier {
             for op in &ops {
                 let result = op.apply(value);
-                if seen.insert(result) {
+                if !seen[result as usize] {
+                    seen[result as usize] = true;
+                    sum += result;
                     next.push(result);
                 }
             }
         }
-        frontier = next;
+        std::mem::swap(&mut frontier, &mut next);
+        next.clear();
     }
 
-    seen.iter().sum()
+    sum
 }
 
 fn part2(input: &str) -> u64 {
     const LIMIT: u64 = 9999;
     let ops = parse_operations(input);
 
-    let mut seen = HashSet::from([0u64]);
+    let mut seen = [false; LIMIT as usize + 1];
+    seen[0] = true;
     let mut pending = vec![0u64];
 
     while let Some(value) = pending.pop() {
         for op in &ops {
             let result = op.apply(value);
-            if result <= LIMIT && seen.insert(result) {
+            if result <= LIMIT && !seen[result as usize] {
+                seen[result as usize] = true;
                 pending.push(result);
             }
         }
     }
 
-    seen.iter().sum()
+    (0..=LIMIT).filter(|&n| seen[n as usize]).sum()
 }
 
 #[cfg(test)]
