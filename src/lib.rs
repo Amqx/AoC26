@@ -1,3 +1,5 @@
+pub mod helpers;
+
 use std::fmt::Display;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
