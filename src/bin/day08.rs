@@ -19,7 +19,7 @@ fn char_at(seed: &[u8], mut p: usize) -> u8 {
         // smallest n with n(n+1)/2 >= m
         // n^2 + n - 2m = 0
         // n = (-1 + sqrt(1 + 8m)) / 2
-        let mut n = ((1 + 8 * m).isqrt() - 1) / 2;
+        let mut n = (((1 + 8 * m) as f64).sqrt() as usize - 1) / 2;
 
         // make sure n(n+1)/2 >= m
         if n * (n + 1) / 2 < m {
