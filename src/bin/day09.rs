@@ -42,12 +42,41 @@ enum State {
     NoRestrictions,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Copy, Clone)]
 enum Direction {
     Up,
     Down,
     Left,
     Right,
+}
+
+impl Direction {
+    fn as_horiz_val(&self) -> i64 {
+        match self {
+            Left => -1,
+            Right => 1,
+            Up => 0,
+            Down => 0,
+        }
+    }
+
+    fn as_vert_val(&self) -> i64 {
+        match self {
+            Left => 0,
+            Right => 0,
+            Up => -1,
+            Down => 1,
+        }
+    }
+
+    fn invert(&self) -> Self {
+        match self {
+            Left => Right,
+            Right => Left,
+            Up => Down,
+            Down => Up,
+        }
+    }
 }
 
 // let dir be the direction we're coming from
@@ -196,13 +225,139 @@ fn part1(input: &str) -> u64 {
     calculate_cost(&grid)
 }
 
+fn should_we_go_that_way(ch: char, dir: Direction) -> bool {
+    match ch {
+        '#' | '.' => false,
+        '|' => dir == Up || dir == Down,
+        '-' => dir == Left || dir == Right,
+        'F' => dir == Right || dir == Down,
+        '7' => dir == Left || dir == Down,
+        'L' => dir == Up || dir == Right,
+        'J' => dir == Up || dir == Left,
+        _ => unreachable!(),
+    }
+}
+
+fn get(g: &[Vec<char>], r: i64, c: i64) -> Option<char> {
+    if r < 0 || c < 0 || r >= g.len() as i64 || c >= g[0].len() as i64 {
+        return None;
+    }
+    Some(g[r as usize][c as usize])
+}
+
+fn compatible(grid: &[Vec<char>], ch: char, r: i64, c: i64, dir: Direction) -> bool {
+    let n = get(grid, r + dir.as_vert_val(), c + dir.as_horiz_val());
+
+    if should_we_go_that_way(ch, dir) {
+        if n.is_none() {
+            return false;
+        }
+        let n = n.expect("Already checked");
+
+        n != '#' && (n == '.' || should_we_go_that_way(n, dir.invert()))
+    } else {
+        if n.is_none() {
+            return true;
+        }
+        let n = n.expect("Already checked");
+
+        n == '#' || n == '.' || !should_we_go_that_way(n, dir.invert())
+    }
+}
+
+fn dont_close_small_loops(grid: &[Vec<char>], r: i64, c: i64, total: usize) -> bool {
+    let ch = grid[r as usize][c as usize];
+    const DIRS: [Direction; 4] = [Up, Down, Left, Right];
+    let Some(mut dir) = DIRS.into_iter().find(|&d| should_we_go_that_way(ch, d)) else {
+        return false;
+    };
+
+    // follow the loop around, if we make it back to ourselves that means we closed a small loop
+    // which is bad :(
+    let (mut cr, mut cc) = (r, c);
+    let mut len = 1;
+
+    loop {
+        cr += dir.as_vert_val();
+        cc += dir.as_horiz_val();
+        if (cr, cc) == (r, c) {
+            return len < total;
+        }
+        let Some(n) = get(grid, cr, cc) else {
+            return false;
+        };
+        if n == '.' || n == '#' {
+            return false; // path is still open
+        }
+        len += 1;
+        let back = dir.invert();
+        let Some(next) = DIRS
+            .into_iter()
+            .find(|&d| d != back && should_we_go_that_way(n, d))
+        else {
+            return false;
+        };
+        dir = next;
+    }
+}
+
+fn solve(grid: &mut [Vec<char>], cells: &Vec<(i64, i64)>, i: usize, total: usize) -> bool {
+    // solve done
+    if cells.len() == i {
+        return true;
+    }
+
+    let (r, c) = cells[i];
+
+    let needs_up = should_we_go_that_way(get(grid, r - 1, c).unwrap_or('#'), Down);
+    let needs_left = should_we_go_that_way(get(grid, r, c - 1).unwrap_or('#'), Right);
+
+    for ch in ['|', '-', 'F', '7', 'L', 'J'] {
+        if should_we_go_that_way(ch, Up) != needs_up
+            || should_we_go_that_way(ch, Left) != needs_left
+        {
+            continue;
+        }
+
+        if !compatible(grid, ch, r, c, Right) {
+            continue;
+        }
+        if !compatible(grid, ch, r, c, Down) {
+            continue;
+        }
+
+        grid[r as usize][c as usize] = ch;
+
+        if dont_close_small_loops(grid, r, c, total) {
+            continue;
+        }
+
+        if solve(grid, cells, i + 1, total) {
+            return true;
+        }
+    }
+
+    // undo and backtrack
+    grid[r as usize][c as usize] = '.';
+
+    false
+}
+
 fn part2(input: &str) -> u64 {
     // continue from where part 1 left us
-    let grid = deduce(input);
+    let mut grid = deduce(input);
+    let mut cells: Vec<(i64, i64)> = Vec::new();
+    for r in 0..grid.len() {
+        for c in 0..grid[0].len() {
+            if grid[r][c] == '.' {
+                cells.push((r as i64, c as i64));
+            }
+        }
+    }
+    let total = grid.iter().flatten().filter(|&&ch| ch != '#').count();
+    assert!(solve(&mut grid, &cells, 0, total));
 
-    // we need to make sure grid is a closed loop
-
-    0
+    calculate_cost(&grid)
 }
 
 #[cfg(test)]
