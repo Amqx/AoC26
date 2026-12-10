@@ -1,7 +1,8 @@
 aoc26::main!(10);
 
 use self::Cell::*;
-use std::collections::{HashSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 
 // # are crystals
 // . are paths
@@ -209,26 +210,73 @@ fn step(reg: &Region, robots: &[Coord], (dr, dc): (isize, isize)) -> Vec<Coord> 
     pos
 }
 
-fn bfs2(reg: &Region, mut robots: Vec<Coord>) -> u64 {
+// distance from any grid cell to its closest shelter
+fn shelter_dist(reg: &Region, shelters: &[Coord]) -> Vec<Vec<u64>> {
+    let mut dist = vec![vec![u64::MAX; reg[0].len()]; reg.len()];
+    let mut queue = VecDeque::new();
+
+    for &s in shelters {
+        dist[s.0][s.1] = 0;
+        queue.push_back(s);
+    }
+
+    while let Some(pt) = queue.pop_front() {
+        for n in get_valid_surrounding_cells(reg, pt) {
+            // only fill if its not wall and not already filled in
+            if region_get(reg, n) != Crystal && dist[n.0][n.1] == u64::MAX {
+                dist[n.0][n.1] = dist[pt.0][pt.1] + 1; // +1 cost
+                queue.push_back(n);
+            }
+        }
+    }
+    dist
+}
+
+// A* heuristic using the shelter distances
+// state is positions of all robots currently
+fn heuristic(dist: &[Vec<u64>], state: &[Coord]) -> u64 {
+    state.iter().map(|&(r, c)| dist[r][c]).max().unwrap()
+}
+
+fn astar(reg: &Region, mut robots: Vec<Coord>, shelters: &[Coord]) -> u64 {
+    let dist = shelter_dist(reg, shelters);
     robots.sort();
 
-    // we store a list of where each robots are as our bfs dedupe
-    let mut visited: HashSet<Vec<Coord>> = HashSet::new();
-    let mut queue = VecDeque::new();
-    visited.insert(robots.clone());
-    queue.push_back((robots, 0u64));
+    // best known number of moves to reach each state
+    let mut best: HashMap<Vec<Coord>, u64> = HashMap::new();
 
-    while let Some((state, dist)) = queue.pop_front() {
-        // the first time we run into all shelters is the min cost
+    // min-heap ordered by (cost so far + heuristic)
+    // use REVERSE to sort as a minheap
+    let mut heap = BinaryHeap::new();
+
+    best.insert(robots.clone(), 0);
+    heap.push(Reverse((heuristic(&dist, &robots), 0u64, robots)));
+
+    while let Some(Reverse((_, cost, state))) = heap.pop() {
+        // we already got a cheaper path here
+        if best[&state] < cost {
+            continue;
+        }
+
+        // the heuristic doesn't overestimate
+        // first goal popped is optimal
         if state.iter().all(|&p| region_get(reg, p) == Shelter) {
-            return dist;
+            return cost;
         }
 
         for dir in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
             let mut next = step(reg, &state, dir);
             next.sort();
-            if visited.insert(next.clone()) {
-                queue.push_back((next, dist + 1));
+            let next_cost = cost + 1;
+
+            // only follow this branch if its actually better
+            if best.get(&next).is_none_or(|&old| next_cost < old) {
+                best.insert(next.clone(), next_cost);
+                heap.push(Reverse((
+                    next_cost + heuristic(&dist, &next),
+                    next_cost,
+                    next,
+                )));
             }
         }
     }
@@ -241,7 +289,7 @@ fn part2(input: &str) -> u64 {
         .trim_ascii()
         .split("\n\n")
         .map(parse_region)
-        .map(|(reg, robots, _)| bfs2(&reg, robots))
+        .map(|(reg, robots, shelters)| astar(&reg, robots, &shelters))
         .product()
 }
 
@@ -283,7 +331,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn test_part2() {
         // 21, 16, 34
         assert_eq!(part2(EXAMPLE), 21 * 16 * 34);
