@@ -1,7 +1,7 @@
 aoc26::main!(10);
 
 use self::Cell::*;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 // # are crystals
 // . are paths
@@ -171,9 +171,78 @@ fn part1(input: &str) -> u64 {
         .product()
 }
 
+// part 2: no longer controlling individual robot
+// each instruction now moves all robots at the same time
+// if a robot cannot perform an instruction it no-ops
+// robots can leave shelters when they receive a valid instruction
+// NO ROBOT CAN OCCUPY THE SAME SQUARE AT THE SAME TIME!
+
+fn step(reg: &Region, robots: &[Coord], (dr, dc): (isize, isize)) -> Vec<Coord> {
+    // sort the robots along the direction of travel
+    // that way a robot that vacated a spot allows another to move into its old spot
+    let mut order: Vec<usize> = (0..robots.len()).collect();
+    order.sort_by_key(|&i| {
+        let (r, c) = robots[i];
+        -(r as isize * dr + c as isize * dc)
+    });
+
+    let mut pos = robots.to_vec();
+    let mut occupied: HashSet<Coord> = robots.iter().copied().collect();
+
+    for i in order {
+        let (r, c) = pos[i];
+        let (new_r, new_c) = (r as isize + dr, c as isize + dc);
+        if new_r < 0 || new_c < 0 || new_r as usize >= reg.len() || new_c as usize >= reg[0].len() {
+            continue;
+        }
+        let next = (new_r as usize, new_c as usize);
+
+        // if the next step is a wall or occupied its a no-op
+        if region_get(reg, next) == Crystal || occupied.contains(&next) {
+            continue;
+        }
+        occupied.remove(&(r, c));
+        occupied.insert(next);
+        pos[i] = next;
+    }
+
+    pos
+}
+
+fn bfs2(reg: &Region, mut robots: Vec<Coord>) -> u64 {
+    robots.sort();
+
+    // we store a list of where each robots are as our bfs dedupe
+    let mut visited: HashSet<Vec<Coord>> = HashSet::new();
+    let mut queue = VecDeque::new();
+    visited.insert(robots.clone());
+    queue.push_back((robots, 0u64));
+
+    while let Some((state, dist)) = queue.pop_front() {
+        // the first time we run into all shelters is the min cost
+        if state.iter().all(|&p| region_get(reg, p) == Shelter) {
+            return dist;
+        }
+
+        for dir in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+            let mut next = step(reg, &state, dir);
+            next.sort();
+            if visited.insert(next.clone()) {
+                queue.push_back((next, dist + 1));
+            }
+        }
+    }
+
+    panic!("no solutions found???")
+}
+
 fn part2(input: &str) -> u64 {
-    let region: Vec<_> = input.trim_ascii().split("\n\n").map(parse_region).collect();
-    0
+    input
+        .trim_ascii()
+        .split("\n\n")
+        .map(parse_region)
+        .map(|(reg, robots, _)| bfs2(&reg, robots))
+        .product()
 }
 
 #[cfg(test)]
@@ -210,12 +279,13 @@ mod tests {
     #[test]
     fn test_part1() {
         // 28, 36, 48
-        assert_eq!(part1(EXAMPLE), 48384);
+        assert_eq!(part1(EXAMPLE), 28 * 36 * 48);
     }
 
     #[test]
     #[ignore]
     fn test_part2() {
-        assert_eq!(part2(EXAMPLE), 0);
+        // 21, 16, 34
+        assert_eq!(part2(EXAMPLE), 21 * 16 * 34);
     }
 }
