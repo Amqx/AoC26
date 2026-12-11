@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 aoc26::main!(11);
 
 // computer simulation
@@ -69,20 +71,20 @@ fn part1(input: &str) -> i64 {
     m.num
 }
 
-struct InverseMachine {
-    nums: Vec<i64>,
+struct RangeMachine {
+    ranges: HashMap<(i64, i64), u64>,
 }
 
-impl InverseMachine {
-    fn new(num: i64) -> Self {
-        Self { nums: vec![num] }
+impl RangeMachine {
+    const INFINITY: i64 = i64::MAX / 4;
+
+    fn new() -> Self {
+        Self {
+            ranges: HashMap::from([((-Self::INFINITY, Self::INFINITY), 1)]),
+        }
     }
 
     fn run_instruction(&mut self, line: &str) {
-        // each instruction will replace nums
-        // if nums contains a conditional it will double nums
-        // if it doesn't, it just runs the instruction
-
         // strip 'acc = '
         let line = line[6..].trim_ascii();
 
@@ -91,65 +93,79 @@ impl InverseMachine {
             None => (line, None),
         };
 
-        // before = a * after + b
-        let (a, b) = if let Some(l) = expr.strip_prefix("acc + ") {
-            // after = before + n  =>  before = after - n
-            let n: i64 = l.trim().parse().unwrap();
-            (1, -n)
-        } else if let Some(l) = expr.strip_suffix(" - acc") {
-            // after = n - before  =>  before = n - after
-            let n: i64 = l.trim().parse().unwrap();
+        // apply the instruction to a whole range
+        let (sign, n) = if let Some(n) = expr.strip_prefix("acc + ") {
+            (1, n)
+        } else if let Some(n) = expr.strip_suffix(" - acc") {
             (-1, n)
         } else {
-            panic!("Unknown expression! {:?}", expr);
+            panic!("Unknown expression! {expr:?}");
+        };
+        let n: i64 = n.trim().parse().unwrap();
+        let apply = |lo: i64, hi: i64| {
+            let (a, b) = (sign * lo + n, sign * hi + n);
+            (a.min(b), a.max(b))
         };
 
-        let Some(cond) = cond else {
-            for x in &mut self.nums {
-                *x = a * *x + b;
+        // which acc values does the condition actually go off for?
+        // if we don't have a condition => all values
+        // acc < N => (INF, N - 1]
+        // acc > N => [N + 1, INF)
+        let (f_lo, f_hi) = match cond {
+            None => (-Self::INFINITY / 2, Self::INFINITY / 2),
+            Some(cond) => {
+                let (op, val) = cond
+                    .strip_prefix("acc ")
+                    .and_then(|c| c.split_once(' '))
+                    .expect("bad condition");
+                let val: i64 = val.trim().parse().unwrap();
+                match op {
+                    "<" => (i64::MIN / 2, val - 1),
+                    ">" => (val + 1, i64::MAX / 2),
+                    _ => panic!("Unknown operation! {op:?}"),
+                }
             }
-            return;
         };
 
-        let val: i64 = cond[6..].trim().parse().unwrap();
-        let check = match cond.as_bytes()[4] {
-            b'>' => i64::gt,
-            b'<' => i64::lt,
-            op => panic!("Unknown operation! {:?}", op as char),
+        let mut next: HashMap<(i64, i64), u64> = HashMap::with_capacity(self.ranges.len() * 2);
+        let mut add = |(lo, hi): (i64, i64), count: u64| {
+            if lo <= hi {
+                *next.entry((lo, hi)).or_default() += count;
+            }
         };
-        let cond_holds = |x: i64| check(&x, &val);
 
-        self.nums = self
-            .nums
+        for (&(lo, hi), &count) in &self.ranges {
+            // if any part is in the window we apply it
+            let (a, b) = (lo.max(f_lo), hi.min(f_hi));
+            if a <= b {
+                add(apply(a, b), count);
+            }
+
+            // parts below/above the window don't get changed
+            add((lo, hi.min(f_lo - 1)), count);
+            add((lo.max(f_hi + 1), hi), count);
+        }
+
+        self.ranges = next;
+    }
+
+    fn count_containing(&self, target: i64) -> u64 {
+        self.ranges
             .iter()
-            .flat_map(|&curr| {
-                let mut out = Vec::with_capacity(2);
-
-                // branch 1: instruction fires, so the before value must satisfy the condition
-                let activated = a * curr + b;
-                if cond_holds(activated) {
-                    out.push(activated);
-                }
-
-                // branch 2: it didn't fire, so the value is unchanged and must fail the condition
-                if !cond_holds(curr) {
-                    out.push(curr);
-                }
-
-                out
-            })
-            .collect();
+            .filter(|&(&(lo, hi), _)| lo <= target && target <= hi)
+            .map(|(_, &count)| count)
+            .sum()
     }
 }
 
-fn part2(input: &str) -> usize {
-    let mut m = InverseMachine::new(2026);
+fn part2(input: &str) -> u64 {
+    let mut m = RangeMachine::new();
 
-    for line in input.lines().rev() {
+    for line in input.lines() {
         m.run_instruction(line);
     }
 
-    m.nums.len()
+    m.count_containing(2026)
 }
 
 #[cfg(test)]
